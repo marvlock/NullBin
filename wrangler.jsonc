@@ -10,8 +10,7 @@
     {
       "binding": "DB",
       "database_name": "nullbin",
-      // Replace with the id printed by `npx wrangler d1 create nullbin`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d175b795-3f37-4043-b6cc-5e0a74d3d3d1",
       "migrations_dir": "migrations"
     }
   ],
