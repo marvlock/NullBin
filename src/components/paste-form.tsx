@@ -7,27 +7,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Loader2, Share2, Eye, EyeOff, Code2 } from "lucide-react"
-import { encryptData, generateShareableLink } from "@/lib/crypto"
+import { encryptData, generateShareableLink, packPayload } from "@/lib/crypto"
+import { expiryOptions } from "@/lib/expiry"
+import { MAX_CONTENT_BYTES, MAX_TITLE_LENGTH } from "@/lib/paste-request"
 import { languageOptions, getLanguageFromFilename } from "@/lib/syntax"
 import { toast } from "sonner"
-
-const expiryOptions = [
-  { value: "1m", label: "1 minute" },
-  { value: "5m", label: "5 minutes" },
-  { value: "10m", label: "10 minutes" },
-  { value: "15m", label: "15 minutes" },
-  { value: "30m", label: "30 minutes" },
-  { value: "45m", label: "45 minutes" },
-  { value: "1h", label: "1 hour" },
-  { value: "3h", label: "3 hours" },
-  { value: "6h", label: "6 hours" },
-  { value: "12h", label: "12 hours" },
-  { value: "1d", label: "1 day" },
-  { value: "3d", label: "3 days" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "never", label: "Never" },
-]
 
 export function PasteForm() {
   const [content, setContent] = useState("")
@@ -44,7 +28,7 @@ export function PasteForm() {
 
     const detectedLanguage = getLanguageFromFilename(file.name)
     setLanguage(detectedLanguage)
-    setTitle(file.name)
+    setTitle(file.name.slice(0, MAX_TITLE_LENGTH))
 
     const reader = new FileReader()
     reader.onload = (e) => {
@@ -62,10 +46,15 @@ export function PasteForm() {
       return
     }
 
+    if (new TextEncoder().encode(content).length > MAX_CONTENT_BYTES) {
+      toast.error("Paste is too large. The limit is 1 MB.")
+      return
+    }
+
     setIsLoading(true)
 
     try {
-      const { encryptedData, key, iv, salt } = await encryptData(content, password)
+      const { encryptedData, key, iv, salt } = await encryptData(packPayload({ title, content }), password)
 
       const response = await fetch("/api/paste", {
         method: "POST",
@@ -73,18 +62,18 @@ export function PasteForm() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          title: title || undefined,
           content: encryptedData,
           language,
           expiry,
-          password: password ? "protected" : undefined,
           iv,
           salt,
         }),
       })
 
       if (!response.ok) {
-        throw new Error("Failed to create paste")
+        const { error } = await response.json().catch(() => ({ error: null }))
+        toast.error(error || "Failed to create paste. Please try again.")
+        return
       }
       
       const { id } = await response.json()
@@ -128,6 +117,7 @@ export function PasteForm() {
               id="title"
               placeholder="Filename or description"
               value={title}
+              maxLength={MAX_TITLE_LENGTH}
               onChange={(e) => setTitle(e.target.value)}
               className="h-12 bg-background data-[state=open]:bg-background/80"
             />

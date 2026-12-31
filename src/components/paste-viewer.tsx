@@ -13,7 +13,7 @@ import {
   Loader2,
   AlertCircle
 } from "lucide-react"
-import { decryptData, extractEncryptionFromHash } from "@/lib/crypto"
+import { decryptData, extractEncryptionFromHash, unpackPayload } from "@/lib/crypto"
 import { highlightCode } from "@/lib/syntax"
 import { isExpired } from "@/lib/utils"
 import { toast } from "sonner"
@@ -23,13 +23,13 @@ import { useTheme } from "next-themes"
 
 interface PasteData {
   id: string
-  title?: string
+  title: string | null // plaintext title on pastes made before titles were encrypted
   content: string
   language: string
   createdAt: number
   expiresAt: number | null
   iv: string
-  salt?: string
+  salt: string | null
   passwordProtected: boolean
   viewCount: number
 }
@@ -42,6 +42,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
   const { resolvedTheme } = useTheme()
   const [paste, setPaste] = useState<PasteData | null>(null)
   const [decryptedContent, setDecryptedContent] = useState<string>("")
+  const [decryptedTitle, setDecryptedTitle] = useState("")
   const [highlightedContent, setHighlightedContent] = useState<string>("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(true)
@@ -66,9 +67,13 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
         
         if (response.status === 404) {
-          notFound()
+          setError('Paste not found. It may have expired and been deleted, or the link may be wrong.')
+          return
         } else if (response.status === 410) {
-          setError(errorData.message || 'This paste has expired and has been automatically removed for security.')
+          setError(`This paste expired on ${new Date(errorData.expiredAt).toLocaleString()} and has been deleted.`)
+          return
+        } else if (response.status === 429) {
+          setError(errorData.error)
           return
         }
         
@@ -89,7 +94,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       if (encryptionData && 
           !pasteData.passwordProtected && 
           encryptionData.key !== 'password-protected') {
-        await attemptDecryption(pasteData, encryptionData.key, encryptionData.iv)
+        await attemptDecryption(pasteData, encryptionData.key, encryptionData.iv, encryptionData.v)
       }
     } catch (error) {
       console.error("Error loading paste:", error)
@@ -103,6 +108,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
     pasteData: PasteData, 
     key: string, 
     iv: string, 
+    version?: number,
     userPassword?: string
   ) => {
     setIsDecrypting(true)
@@ -131,8 +137,9 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       }      
       
       try {
-        const decrypted = await decryptData(decryptionParams)
-        setDecryptedContent(decrypted)
+        const payload = unpackPayload(await decryptData(decryptionParams), version)
+        setDecryptedContent(payload.content)
+        setDecryptedTitle(payload.title)
         setIsDecrypted(true)
         toast.success("Content decrypted successfully")
       } catch {
@@ -164,7 +171,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
 
     const pasteWithSalt = {
       ...paste,
-      salt: paste.salt || encryptionData.salt
+      salt: paste.salt || encryptionData.salt || null
     };
     
     if (!pasteWithSalt.salt) {
@@ -172,7 +179,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       return;
     }
     
-    await attemptDecryption(pasteWithSalt, 'password-protected', encryptionData.iv, password)
+    await attemptDecryption(pasteWithSalt, 'password-protected', encryptionData.iv, encryptionData.v, password)
   }
 
   const highlightCodeContent = async () => {
@@ -185,10 +192,12 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       )
       setHighlightedContent(highlighted)
     } catch {
-      setHighlightedContent(`<pre><code>${decryptedContent}</code></pre>`)
+      setHighlightedContent("") // falls back to the plain <pre> below
     }
   }
   
+  const title = decryptedTitle || paste?.title
+
   const copyToClipboard = async () => {    
     if (!decryptedContent) return
     try {
@@ -215,7 +224,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = paste.title || `paste-${paste.id}.txt`
+    a.download = title || `paste-${paste.id}.txt`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -234,13 +243,12 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
   }
   
   if (error) {
-    const isExpiredError = error.includes("expired")
     return (
       <div className="w-full max-w-3xl mx-auto px-4">
         <div className="glass-panel rounded-2xl p-8 text-center border-red-500/20 bg-red-500/5">
           <AlertCircle className="h-12 w-12 mx-auto mb-4 text-red-500 animate-bounce" />
           <h2 className="text-2xl font-bold mb-2 text-red-500">
-            {isExpiredError ? 'Paste Expired' : 'Decryption Failed'}
+            Can&apos;t open this paste
           </h2>
           <p className="text-muted-foreground mb-6">{error}</p>
           <div className="flex gap-4 justify-center">
@@ -258,6 +266,8 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
 
   if (!paste) notFound()
 
+  const heading = title || (isDecrypted ? 'Untitled paste' : 'Encrypted paste')
+
   return (
     <div className="w-full max-w-5xl mx-auto space-y-5 px-4 py-3 animate-fade-in">
       
@@ -266,7 +276,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
           <div className="grid h-9 w-9 place-items-center rounded-md border border-white/10 text-zinc-300">
             {paste.passwordProtected && !isDecrypted ? <Lock className="h-4 w-4" /> : <Code className="h-4 w-4" />}
           </div>
-          <h1 className="text-xl font-semibold tracking-[-0.04em]">{paste.title || "Untitled paste"}</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.04em]">{heading}</h1>
         </div>
         <Button onClick={copyShareableLink} variant="outline" size="sm" className="h-9 border-white/10 bg-transparent text-white hover:bg-white/[.06] hover:text-white">
           <Copy className="mr-1.5 h-3.5 w-3.5" />Copy link
