@@ -33,18 +33,7 @@ npm run db:migrate
 npm run deploy
 ```
 
-### Moving pastes from MongoDB
-
-`.env` files are bundled into the Worker, so keep the MongoDB login in `.env.mongo`.
-
-```bash
-mv .env .env.mongo
-npm install --no-save mongodb
-node --env-file=.env.mongo scripts/export-mongo.mjs
-npx wrangler d1 execute nullbin --remote --file mongo-export.sql
-```
-
-Existing links keep working on the same domain.
+`.env` files are bundled into the Worker, so don't keep unrelated secrets in them.
 
 ## Commands
 

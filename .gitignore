@@ -44,6 +44,3 @@ next-env.d.ts
 /.open-next/
 /.wrangler/
 .dev.vars*
-
-# MongoDB export
-/mongo-export.sql

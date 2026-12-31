@@ -20,16 +20,12 @@ export interface PastePayload {
   content: string
 }
 
-// Link format 2: the title is encrypted together with the content, as a JSON
-// header line. Links without a version hold only the content.
-export const PAYLOAD_VERSION = 2
-
+// The title is encrypted together with the content, as a JSON header line.
 export function packPayload({ title, content }: PastePayload): string {
   return `${JSON.stringify({ title })}\n${content}`
 }
 
-export function unpackPayload(text: string, version?: number): PastePayload {
-  if (version !== PAYLOAD_VERSION) return { title: '', content: text }
+export function unpackPayload(text: string): PastePayload {
   const end = text.indexOf('\n')
   return { title: JSON.parse(text.slice(0, end)).title, content: text.slice(end + 1) }
 }
@@ -254,9 +250,7 @@ export function generateShareableLink(pasteId: string, key: string, iv: string, 
     key: string;
     iv: string;
     salt?: string;
-    v: number;
   } = { 
-    v: PAYLOAD_VERSION,
     // For password-protected pastes, use a placeholder key since the real key
     // will be derived from the password during decryption
     key: salt ? 'password-protected' : key, 
@@ -274,7 +268,7 @@ export function generateShareableLink(pasteId: string, key: string, iv: string, 
 /**
  * Extract encryption data from URL hash fragment
  */
-export function extractEncryptionFromHash(): { key: string; iv: string; salt?: string; v?: number } | null {
+export function extractEncryptionFromHash(): { key: string; iv: string; salt?: string } | null {
   if (typeof window === 'undefined') return null
   
   const hash = window.location.hash.substring(1)

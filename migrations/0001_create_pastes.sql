@@ -1,7 +1,6 @@
 -- Timestamps are Unix milliseconds. expires_at NULL means the paste never expires.
 CREATE TABLE pastes (
   id TEXT PRIMARY KEY,
-  title TEXT, -- plaintext; only set on pastes imported from MongoDB
   content TEXT NOT NULL, -- base64 AES-GCM ciphertext
   language TEXT NOT NULL,
   created_at INTEGER NOT NULL,

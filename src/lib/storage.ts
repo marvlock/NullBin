@@ -4,7 +4,6 @@ import { generateId } from './utils'
 
 export interface Paste {
   id: string
-  title: string | null
   content: string
   language: string
   createdAt: number
@@ -17,7 +16,6 @@ export interface Paste {
 
 interface PasteRow {
   id: string
-  title: string | null
   content: string
   language: string
   created_at: number
@@ -71,7 +69,6 @@ export async function getPaste(db: D1Database, id: string): Promise<GetPasteResu
       status: 'found',
       paste: {
         id: row.id,
-        title: row.title,
         content: row.content,
         language: row.language,
         createdAt: row.created_at,

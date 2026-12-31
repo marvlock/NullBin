@@ -23,7 +23,6 @@ import { useTheme } from "next-themes"
 
 interface PasteData {
   id: string
-  title: string | null // plaintext title on pastes made before titles were encrypted
   content: string
   language: string
   createdAt: number
@@ -94,7 +93,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       if (encryptionData && 
           !pasteData.passwordProtected && 
           encryptionData.key !== 'password-protected') {
-        await attemptDecryption(pasteData, encryptionData.key, encryptionData.iv, encryptionData.v)
+        await attemptDecryption(pasteData, encryptionData.key, encryptionData.iv)
       }
     } catch (error) {
       console.error("Error loading paste:", error)
@@ -108,7 +107,6 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
     pasteData: PasteData, 
     key: string, 
     iv: string, 
-    version?: number,
     userPassword?: string
   ) => {
     setIsDecrypting(true)
@@ -137,7 +135,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       }      
       
       try {
-        const payload = unpackPayload(await decryptData(decryptionParams), version)
+        const payload = unpackPayload(await decryptData(decryptionParams))
         setDecryptedContent(payload.content)
         setDecryptedTitle(payload.title)
         setIsDecrypted(true)
@@ -179,7 +177,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
       return;
     }
     
-    await attemptDecryption(pasteWithSalt, 'password-protected', encryptionData.iv, encryptionData.v, password)
+    await attemptDecryption(pasteWithSalt, 'password-protected', encryptionData.iv, password)
   }
 
   const highlightCodeContent = async () => {
@@ -196,8 +194,6 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
     }
   }
   
-  const title = decryptedTitle || paste?.title
-
   const copyToClipboard = async () => {    
     if (!decryptedContent) return
     try {
@@ -224,7 +220,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = title || `paste-${paste.id}.txt`
+    a.download = decryptedTitle || `paste-${paste.id}.txt`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -266,7 +262,7 @@ export function PasteViewer({ pasteId }: PasteViewerProps) {
 
   if (!paste) notFound()
 
-  const heading = title || (isDecrypted ? 'Untitled paste' : 'Encrypted paste')
+  const heading = decryptedTitle || (isDecrypted ? 'Untitled paste' : 'Encrypted paste')
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-5 px-4 py-3 animate-fade-in">
