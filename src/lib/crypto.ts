@@ -136,14 +136,6 @@ export async function encryptData(text: string, password?: string): Promise<Encr
 export async function decryptData(params: DecryptionParams): Promise<string> {
   const { encryptedData, key: keyString, iv: ivString, password, salt: saltString } = params
   
-  console.log('🔓 decryptData called with:', {
-    keyString: keyString.substring(0, 20) + '...',
-    hasPassword: !!password,
-    password: password ? password.substring(0, 5) + '...' : undefined,
-    hasSalt: !!saltString,
-    saltString: saltString ? saltString.substring(0, 20) + '...' : undefined
-  })
-  
   // Convert base64 strings back to binary data
   const encrypted = new Uint8Array(
     atob(encryptedData)
@@ -160,11 +152,9 @@ export async function decryptData(params: DecryptionParams): Promise<string> {
   let key: CryptoKey;
   
   if (password && saltString) {
-    console.log('🔑 Using password-based key derivation')
     
     // Validate that we're using the placeholder for password-protected content
     if (keyString !== 'password-protected') {
-      console.warn('⚠️ Warning: Password provided but key is not the placeholder value')
       // For maximum security, we should enforce using the placeholder
       // This ensures we're not accidentally using the wrong key
       throw new Error('Invalid decryption parameters for password-protected content')
@@ -182,14 +172,11 @@ export async function decryptData(params: DecryptionParams): Promise<string> {
     )
     
     try {
-      console.log('🔍 Attempting to parse salt:', saltString ? saltString.substring(0, 10) + '...' : 'undefined')
       const salt = new Uint8Array(
         atob(saltString)
           .split('')
           .map(char => char.charCodeAt(0))
       )
-      
-      console.log('✅ Successfully parsed salt for decryption, length:', salt.length)
       
       key = await crypto.subtle.deriveKey(
         {
@@ -203,17 +190,14 @@ export async function decryptData(params: DecryptionParams): Promise<string> {
         true,
         ['encrypt', 'decrypt']
       );
-      console.log('✅ Password-based key derived successfully')
     } catch (error) {
       console.error('❌ Error processing salt for password-based decryption:', error);
       throw new Error('Failed to process salt for password decryption');
     }
   } else if (keyString === 'password-protected') {
-    console.log('❌ Password required but not provided')
     // This is a password-protected paste but no password was provided
     throw new Error('Password required for decryption')
   } else {
-    console.log('🔑 Using direct key import')
     // Import the key directly for non-password-protected content
     key = await importKey(keyString)
   }
@@ -230,12 +214,10 @@ export async function decryptData(params: DecryptionParams): Promise<string> {
     
     const decoder = new TextDecoder()
     const result = decoder.decode(decrypted)
-    console.log('✅ Decryption successful, content length:', result.length)
     return result
   } catch (error) {
     // If this is a password-protected paste, it's likely wrong password
     if (password && saltString) {
-      console.log('❌ Decryption failed with password - likely incorrect password')
       throw new Error('Incorrect password')
     } else {
       console.error('❌ Decryption failed:', error)
@@ -279,18 +261,12 @@ export function extractEncryptionFromHash(): { key: string; iv: string; salt?: s
   
   const hash = window.location.hash.substring(1)
   if (!hash) {
-    console.log('🔍 No hash found in URL')
     return null
   }
   
   try {
     const decoded = atob(hash)
     const data = JSON.parse(decoded)
-    console.log('🔍 Extracted from hash:', {
-      key: data.key === 'password-protected' ? 'password-protected' : data.key.substring(0, 10) + '...',
-      hasSalt: !!data.salt,
-      isPasswordProtected: data.key === 'password-protected'
-    })
     return data
   } catch (err) {
     console.error('❌ Error extracting from hash:', err)
