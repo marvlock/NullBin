@@ -33,6 +33,8 @@ npm run db:migrate
 npm run deploy
 ```
 
+Pushes to `main` are tested, built and deployed by Cloudflare Workers Builds. Run `npm run db:migrate` yourself before pushing code that needs a new migration.
+
 `.env` files are bundled into the Worker, so don't keep unrelated secrets in them.
 
 ## Commands
