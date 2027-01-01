@@ -15,6 +15,34 @@ export interface DecryptionParams {
   salt?: string
 }
 
+export interface PastePayload {
+  title: string
+  content: string
+}
+
+// The title is encrypted together with the content, as a JSON header line.
+export function packPayload({ title, content }: PastePayload): string {
+  return `${JSON.stringify({ title })}\n${content}`
+}
+
+export function unpackPayload(text: string): PastePayload {
+  const end = text.indexOf('\n')
+  return { title: JSON.parse(text.slice(0, end)).title, content: text.slice(end + 1) }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  // Chunked: passing a large array as arguments overflows the call stack.
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
+}
+
+function base64ToBytes(base64: string) {
+  return Uint8Array.from(atob(base64), char => char.charCodeAt(0))
+}
+
 /**
  * Generate a random encryption key
  */
@@ -34,18 +62,14 @@ export async function generateKey(): Promise<CryptoKey> {
  */
 export async function exportKey(key: CryptoKey): Promise<string> {
   const exported = await crypto.subtle.exportKey('raw', key)
-  return btoa(String.fromCharCode(...new Uint8Array(exported)))
+  return bytesToBase64(new Uint8Array(exported))
 }
 
 /**
  * Convert base64 string back to CryptoKey
  */
 export async function importKey(keyString: string): Promise<CryptoKey> {
-  const keyData = new Uint8Array(
-    atob(keyString)
-      .split('')
-      .map(char => char.charCodeAt(0))
-  )
+  const keyData = base64ToBytes(keyString)
   
   return await crypto.subtle.importKey(
     'raw',
@@ -118,13 +142,13 @@ export async function encryptData(text: string, password?: string): Promise<Encr
   )
   
   const result: EncryptionResult = {
-    encryptedData: btoa(String.fromCharCode(...new Uint8Array(encrypted))),
+    encryptedData: bytesToBase64(new Uint8Array(encrypted)),
     key: await exportKey(key),
-    iv: btoa(String.fromCharCode(...iv)),
+    iv: bytesToBase64(iv),
   }
   
   if (salt) {
-    result.salt = btoa(String.fromCharCode(...salt))
+    result.salt = bytesToBase64(salt)
   }
   
   return result
@@ -137,17 +161,9 @@ export async function decryptData(params: DecryptionParams): Promise<string> {
   const { encryptedData, key: keyString, iv: ivString, password, salt: saltString } = params
   
   // Convert base64 strings back to binary data
-  const encrypted = new Uint8Array(
-    atob(encryptedData)
-      .split('')
-      .map(char => char.charCodeAt(0))
-  )
+  const encrypted = base64ToBytes(encryptedData)
   
-  const iv = new Uint8Array(
-    atob(ivString)
-      .split('')
-      .map(char => char.charCodeAt(0))
-  )
+  const iv = base64ToBytes(ivString)
   
   let key: CryptoKey;
   
@@ -172,11 +188,7 @@ export async function decryptData(params: DecryptionParams): Promise<string> {
     )
     
     try {
-      const salt = new Uint8Array(
-        atob(saltString)
-          .split('')
-          .map(char => char.charCodeAt(0))
-      )
+      const salt = base64ToBytes(saltString)
       
       key = await crypto.subtle.deriveKey(
         {

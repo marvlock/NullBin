@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nullbin",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "routes": [{ "pattern": "nullbin.marvlock.com", "custom_domain": true }],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "nullbin" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nullbin",
+      "database_id": "d175b795-3f37-4043-b6cc-5e0a74d3d3d1",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Counted per visitor IP, per Cloudflare location. period is in seconds.
+  "ratelimits": [
+    { "name": "CREATE_LIMITER", "namespace_id": "7101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "READ_LIMITER", "namespace_id": "7102", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // Deletes expired pastes.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": { "enabled": true }
+}
